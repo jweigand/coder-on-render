@@ -1,0 +1,40 @@
+# Coder control plane on Render. Workspaces run as Render Sandboxes
+# (see templates/render-sandbox). Sandboxes are Oregon-only, so everything is in oregon.
+services:
+  - type: web
+    name: coder
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: pro # 2 CPU / 4 GB: Coder's evaluation sizing
+    region: oregon
+    healthCheckPath: /healthz
+    autoDeploy: false # Coder upgrades run DB migrations; deploy deliberately
+    envVars:
+      - key: CODER_PG_CONNECTION_URL
+        fromDatabase:
+          name: coder-db
+          property: connectionString
+      - key: CODER_HTTP_ADDRESS
+        value: 0.0.0.0:10000
+      - key: CODER_ACCESS_URL # e.g. https://coder.example.com (custom domain)
+        sync: false
+      - key: CODER_WILDCARD_ACCESS_URL # e.g. *.coder.example.com (wildcard custom domain)
+        sync: false
+      - key: CODER_REDIRECT_TO_ACCESS_URL
+        value: "true"
+      - key: CODER_SECURE_AUTH_COOKIE # Render terminates TLS; browsers only ever see https
+        value: "true"
+      # Used by the render-sandbox template's provisioner script.
+      - key: RENDER_API_KEY
+        sync: false
+      - key: RENDER_WORKSPACE # Render workspace (owner) ID, e.g. tea-...
+        sync: false
+
+databases:
+  - name: coder-db
+    plan: basic-1gb
+    region: oregon
+    postgresMajorVersion: "17"
+    databaseName: coder
+    user: coder
+    ipAllowList: [] # private network only
