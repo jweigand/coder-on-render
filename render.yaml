@@ -16,9 +16,12 @@ services:
           property: connectionString
       - key: CODER_HTTP_ADDRESS
         value: 0.0.0.0:10000
-      - key: CODER_ACCESS_URL # e.g. https://coder.example.com (custom domain)
+      # Leave both blank to use the service's onrender.com URL (entrypoint.sh falls back to
+      # RENDER_EXTERNAL_URL) with no wildcard. With a custom domain, set e.g.
+      # https://coder.example.com and *.coder.example.com.
+      - key: CODER_ACCESS_URL
         sync: false
-      - key: CODER_WILDCARD_ACCESS_URL # e.g. *.coder.example.com (wildcard custom domain)
+      - key: CODER_WILDCARD_ACCESS_URL
         sync: false
       - key: CODER_REDIRECT_TO_ACCESS_URL
         value: "true"

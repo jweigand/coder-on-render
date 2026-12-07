@@ -60,7 +60,7 @@ to Terraform, so `local-exec` sees them.
 | Path | What it is |
 |------|------------|
 | [`render.yaml`](render.yaml) | Blueprint: the `coder` web service and the `coder-db` database |
-| [`Dockerfile`](Dockerfile) | Coder server image with the Render CLI (checksum-verified) |
+| [`Dockerfile`](Dockerfile), [`entrypoint.sh`](entrypoint.sh) | Coder server image with the Render CLI (checksum-verified); the entrypoint defaults `CODER_ACCESS_URL` to the onrender.com URL |
 | [`templates/render-sandbox/`](templates/render-sandbox) | Coder template: one workspace = one sandbox |
 | [`spike/sandbox-spike.sh`](spike/sandbox-spike.sh) | Checks the sandbox behaviours the template relies on |
 
@@ -106,23 +106,39 @@ every workspace start either way.
 ## Deploy runbook
 
 1. **Push this repo to GitHub** and connect it to Render.
-2. **Create a Render API key** (Account settings → API Keys) and note the workspace ID
-   (`tea-…`, shown by `render workspaces`).
+2. **Create a scoped Render API key** (Account settings → API Keys) and note the workspace ID
+   (`tea-…`, shown by `render workspaces`). Limit the key to the one workspace the sandboxes
+   bill to, clear all permissions, then grant only:
+
+   | Permission | Level | Used for |
+   |---|---|---|
+   | View sandboxes | Read | `sandboxes list --name` |
+   | Create and terminate sandboxes | Read & write | `create` (workspace start), `stop` (workspace delete) |
+   | Run commands in sandboxes | Execute | `exec` (start the agent, resume a suspended sandbox) |
+
+   Add read access to sandbox images only if you set the template's `sandbox_image`. Render's
+   docs don't list a permission for `sandboxes suspend` (workspace stop); check it with a
+   short spike run using this key (`bash spike/sandbox-spike.sh 1 30`). Don't use a classic
+   key: it carries your full role in every workspace you belong to.
 3. **Create from the Blueprint**: Dashboard → New → Blueprint → this repo. Render asks for the
    `sync: false` values:
-   - `CODER_ACCESS_URL`: `https://coder.<your-domain>`
-   - `CODER_WILDCARD_ACCESS_URL`: `*.coder.<your-domain>`
+   - `CODER_ACCESS_URL`: leave blank to use the service's `https://<service>.onrender.com`
+     URL ([`entrypoint.sh`](entrypoint.sh) falls back to `RENDER_EXTERNAL_URL`), or set
+     `https://coder.<your-domain>`
+   - `CODER_WILDCARD_ACCESS_URL`: leave blank (no wildcard), or `*.coder.<your-domain>`
    - `RENDER_API_KEY`, `RENDER_WORKSPACE`: from step 2
 
    This creates the `coder` service (Pro plan) and `coder-db` (basic-1gb), both in Oregon,
    because sandboxes are Oregon-only. `autoDeploy` is off: Coder upgrades run database
    migrations, so deploy deliberately.
-4. **Add custom domains** on the `coder` service (Settings → Custom Domains):
+4. **Optional: add custom domains** on the `coder` service (Settings → Custom Domains):
    `coder.<your-domain>` and the wildcard `*.coder.<your-domain>`. Create the DNS records
-   Render shows and wait for both certificates. The wildcard is what makes Coder's subdomain
-   app and port-forward URLs work.
-5. **Create the first admin**: open `https://coder.<your-domain>` and complete the setup form,
-   or run `coder login https://coder.<your-domain>` and follow the prompts.
+   Render shows, wait for both certificates, then set the two URL variables above and
+   redeploy. Render can't serve a wildcard under `onrender.com`, so without a custom domain
+   you get no subdomain apps or browser port-forward URLs. The dashboard, web terminal,
+   `coder ssh`, IDE connections, path-based apps and `coder port-forward` all still work.
+5. **Create the first admin**: open the access URL and complete the setup form, or run
+   `coder login <access URL>` and follow the prompts.
 6. **Push the template**:
 
    ```bash
@@ -154,9 +170,11 @@ every workspace start either way.
   themselves hold long-lived WebSockets through Render's load balancer. Idle or very long
   connections may be cut and have to reconnect, and every deploy drops them all. Coder
   reconnects automatically, but long-running interactive sessions should use `tmux`/`screen`.
-- **Credentials in the server.** `RENDER_API_KEY` can manage everything in the Render
-  workspace, not just sandboxes. Template admins can run arbitrary Terraform, so treat
-  template admin as equivalent to that key. Consider a dedicated Render workspace for Coder.
+- **Credentials in the server.** Template admins can run arbitrary Terraform in the Coder
+  server and so can read `RENDER_API_KEY`; treat template admin as equivalent to that key.
+  Scope the key to sandbox permissions (deploy step 2), ideally in a dedicated Render
+  workspace. The key follows its creator's member role: if that person's role changes or
+  they leave the workspace, workspace builds break. Render has no service accounts yet.
 - **Agent token transport.** `render sandboxes exec` has no stdin, so the init script and agent
   token travel base64-encoded in the command arguments. They don't appear in build logs, and
   inside the sandbox they're written to a 0600 file.
