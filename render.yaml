@@ -23,8 +23,10 @@ services:
         sync: false
       - key: CODER_WILDCARD_ACCESS_URL
         sync: false
+      # Must stay off: Render terminates TLS, so Coder sees plain HTTP and, with an https
+      # access URL, would redirect every request to itself (ERR_TOO_MANY_REDIRECTS).
       - key: CODER_REDIRECT_TO_ACCESS_URL
-        value: "true"
+        value: "false"
       - key: CODER_SECURE_AUTH_COOKIE # Render terminates TLS; browsers only ever see https
         value: "true"
       # Used by the render-sandbox template's provisioner script.
